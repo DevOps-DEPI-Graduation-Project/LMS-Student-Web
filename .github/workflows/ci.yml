@@ -66,3 +66,14 @@ jobs:
           tags: ${{ steps.ecr.outputs.registry != '' && format('{0}/{1}:sha-{2}', steps.ecr.outputs.registry, env.ECR_REPOSITORY, env.SHORT_SHA) || format('{0}:sha-{1}', env.ECR_REPOSITORY, env.SHORT_SHA) }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Set up kubectl
+        if: vars.ENABLE_ECR_PUBLISH == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: azure/setup-kubectl@v4
+
+      - name: Deploy student web to EKS
+        if: vars.ENABLE_ECR_PUBLISH == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          aws eks update-kubeconfig --name lms-dev-eks --region "$AWS_REGION"
+          kubectl -n lms-dev set image deployment/student-web student-web="${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:sha-${{ env.SHORT_SHA }}"
+          kubectl -n lms-dev rollout status deployment/student-web --timeout=10m
